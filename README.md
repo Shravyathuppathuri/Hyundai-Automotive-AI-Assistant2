@@ -82,6 +82,15 @@ All routes are available under `/api/*` as well as root REST aliases (`/auth/*`,
 
 ## Deployment Instructions
 
-1. Provision a Node.js 22+ container or VM (e.g., Cloud Run, Railway, Render, or Fly.io) with persistent disk storage mounted for `data/` (SQLite DB) and `uploads/` (PDF brochures).
+> **Important (Why Vercel Static-Only Returns 404 on `/api/*`):** This application is a full-stack Node.js + Express + SQLite app (`server.ts`). Deploying only `npm run build` (`dist/`) to a static host such as Vercel without running `server.ts` leaves all `/api/*` endpoints missing (`404`).
+
+### Option A: Single Full-Stack Node.js Host (Recommended: Render, Railway, Fly.io, or Cloud Run)
+1. Provision a Node.js 22+ Web Service with persistent disk storage mounted for `data/` (SQLite DB) and `uploads/` (PDF brochures).
 2. Set environment variables `NODE_ENV=production`, `PORT=3000`, `GEMINI_API_KEY`, `SESSION_SECRET`, and `APP_URL`.
-3. Run `npm install && npm run build`, then launch with `npm start`.
+3. Set Build Command to `npm install && npm run build` and Start Command to `npm start`.
+
+### Option B: Vercel Frontend + Separate Node.js Backend
+1. Deploy the full repository to Render/Railway/Cloud Run using Option A so `server.ts` serves `/api/*`.
+2. On Vercel, set `VITE_API_BASE_URL` to your deployed backend URL (for example `https://your-backend.onrender.com`) and redeploy.
+3. On the backend host, set `APP_URL` to your Vercel URL (for example `https://your-app.vercel.app`) for CORS.
+

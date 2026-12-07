@@ -6,6 +6,14 @@ import type {
   User,
 } from '../types';
 
+const API_BASE_URL = (
+  (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_API_BASE_URL || ''
+).replace(/\/+$/, '');
+
+function apiUrl(path: string): string {
+  return `${API_BASE_URL}${path}`;
+}
+
 let inMemoryAuthToken: string | null = null;
 
 export function setAuthToken(token: string | null): void {
@@ -25,7 +33,7 @@ function buildHeaders(extra?: HeadersInit, isFormData = false): Headers {
 }
 
 async function apiFetch<T>(url: string, init: RequestInit = {}, isFormData = false): Promise<T> {
-  const res = await fetch(url, {
+  const res = await fetch(apiUrl(url), {
     ...init,
     credentials: 'include',
     headers: buildHeaders(init.headers, isFormData),
@@ -35,8 +43,19 @@ async function apiFetch<T>(url: string, init: RequestInit = {}, isFormData = fal
   const data = contentType.includes('application/json') ? await res.json() : null;
 
   if (!res.ok) {
+    if (res.status === 404 && !contentType.includes('application/json')) {
+      throw new Error(
+        'Backend API not found (404). Deploy this full-stack app on a Node.js host (Render/Railway/Cloud Run) or set VITE_API_BASE_URL on static hosts like Vercel.'
+      );
+    }
     const message = (data && typeof data.error === 'string' && data.error) || `Request failed (${res.status})`;
     throw new Error(message);
+  }
+
+  if (!data || typeof data !== 'object') {
+    throw new Error(
+      'Received an HTML or empty response instead of JSON from the backend API. Make sure the Node.js server (server.ts) is running or set VITE_API_BASE_URL to your backend API URL.'
+    );
   }
 
   return data as T;
@@ -49,6 +68,9 @@ export const authApi = {
       method: 'POST',
       body: JSON.stringify({ email, password }),
     });
+    if (!res?.token || !res?.user) {
+      throw new Error('Invalid login response from backend server.');
+    }
     setAuthToken(res.token);
     return res.user;
   },
@@ -57,6 +79,9 @@ export const authApi = {
       method: 'POST',
       body: JSON.stringify({ fullName, email, password }),
     });
+    if (!res?.token || !res?.user) {
+      throw new Error('Invalid registration response from backend server.');
+    }
     setAuthToken(res.token);
     return res.user;
   },
@@ -97,7 +122,7 @@ export const documentsApi = {
     apiFetch<{ ok: boolean; status: string }>(`/api/documents/${id}/reprocess`, { method: 'POST' }),
   delete: (id: number) => apiFetch<{ ok: boolean }>(`/api/documents/${id}`, { method: 'DELETE' }),
   fetchPdfBlobUrl: async (id: number): Promise<string> => {
-    const res = await fetch(`/api/documents/${id}/pdf`, {
+    const res = await fetch(apiUrl(`/api/documents/${id}/pdf`), {
       credentials: 'include',
       headers: buildHeaders(undefined, true),
     });
@@ -108,7 +133,7 @@ export const documentsApi = {
     return URL.createObjectURL(blob);
   },
   downloadSample: async (modelKey: 'verna' | 'exter'): Promise<void> => {
-    const res = await fetch(`/api/documents/sample/${modelKey}`, {
+    const res = await fetch(apiUrl(`/api/documents/sample/${modelKey}`), {
       credentials: 'include',
       headers: buildHeaders(undefined, true),
     });
